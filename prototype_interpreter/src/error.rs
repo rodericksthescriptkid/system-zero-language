@@ -118,6 +118,8 @@ impl fmt::Display for TypeError {
                 write!(f, "recursive binding initializer must be a lambda")
             }
             Self::ResolveError(err) => write!(f, "{err}"),
+
+            _ => Ok(()),
         }
     }
 }

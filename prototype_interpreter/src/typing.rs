@@ -614,7 +614,7 @@ impl TypeCheckedExpr {
                 body,
             } => {
                 let mut fv = body.free_variables();
-                fv.remove(&param.bind);
+                fv.remove(&param);
                 fv
             }
             Apply(func, arg) => {

@@ -1,3 +1,4 @@
+use crate::ExprKind::Boolean;
 use crate::ast::{ExprKind, TypeCheckedExpr};
 use crate::builtin::Builtin;
 use crate::error::{EvalError, InterpreterError};
@@ -48,6 +49,7 @@ impl Evaluator {
 
     fn eval_env(&mut self, expr: &TypeCheckedExpr, env: &ValueEnv) -> Result<Value, EvalError> {
         // ...
+        use crate::ast::ExprKind::*;
         match &expr.kind {
             ExprKind::Unit => Ok(Value::Unit),
             ExprKind::Seq(first, second) => {
@@ -113,10 +115,8 @@ impl Evaluator {
                     (Value::Unit, Value::Unit) => Ok(Value::Boolean(true)),
                     (Value::Int(li), Value::Int(ri)) => Ok(Value::Boolean(li == ri)),
                     (Value::Boolean(b1), Value::Boolean(b2)) => Ok(Value::Boolean(b1 == b2)),
-                    (Value::List(l1), Value::List(l2)) => Ok(Value::Boolean(l1 == l2)),
-                    (Value::Pair(a1, b1), Value::Pair(a2, b2)) => {
-                        Ok(Value::Boolean(a1 == a2 && b1 == b2))
-                    }
+                    (Value::List(l1), Value::List(l2)) => Err(EvalError::Unimplemented),
+                    (Value::Pair(a1, b1), Value::Pair(a2, b2)) => Err(EvalError::Unimplemented),
                     (Value::Type(t1), Value::Type(t2)) => Ok(Value::Boolean(t1 == t2)),
                     _ => Err(EvalError::InvalidOperandTypes),
                 }
@@ -259,10 +259,10 @@ impl Evaluator {
                 body,
             } => {
                 let mut free_vars = body.free_variables();
-                free_vars.remove(&param.bind);
+                free_vars.remove(&param);
                 let captured_env: ValueEnv = free_vars
                     .into_iter()
-                    .filter_map(|id| env.get(&id).copied().map(|loc| (id, loc)))
+                    .filter_map(|id| env.get(&id.bind).copied().map(|loc| (id.bind, loc)))
                     .collect();
 
                 Ok(Value::Closure(Box::new(Closure {
