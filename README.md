@@ -1,3 +1,6 @@
+# NOTICE
+The language is still in early state as the author's own project to learn and research Programming Language Theories (PLT) and Compilers. Many features have not been stabilized yet. The project will not recieve contributions at this early stage, however, forks are always welcome.
+
 # System Zero Language
 
 A prototype statically typed, lexically scoped language with a tree-walk interpreter written in Rust (`prototype_interpreter/`).
