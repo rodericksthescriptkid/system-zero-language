@@ -128,6 +128,9 @@ impl<'a> Parser<'a> {
         let recursive = self.match_token(TokenKind::Rec);
 
         let mutable = self.match_token(TokenKind::Mut);
+        if recursive && mutable {
+            return Err(ParseError::UnexpectedToken);
+        }
 
         let name = self.consume_identifier()?;
         let declared_type = if recursive {

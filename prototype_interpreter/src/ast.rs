@@ -234,7 +234,7 @@ impl Expr {
         }
     }
 
-    pub fn lambda(param: &String, param_type: Type, body: Self) -> Self {
+    pub fn lambda(param: &str, param_type: Type, body: Self) -> Self {
         Self {
             kind: ExprKind::Lambda {
                 param: param.to_string(),
@@ -254,12 +254,10 @@ impl Expr {
         Resolver::new().resolve(self)
     }
 
-    #[warn(deprecated)]
     pub fn as_type(&self) -> Result<Type, TypeError> {
         Ok(self.to_checked()?.t)
     }
 
-    #[warn(deprecated)]
     pub fn to_checked(&self) -> Result<TypeCheckedExpr, TypeError> {
         self.try_into()
     }

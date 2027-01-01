@@ -303,7 +303,7 @@ impl TypeCheckedExpr {
                             })
                         } else {
                             Err(TypeError::TypeMismatch {
-                                expected: list_type,
+                                expected: l.as_ref().clone(),
                                 found: h.clone(),
                             })
                         }
@@ -414,15 +414,15 @@ impl TypeCheckedExpr {
                         mutability: Immutable,
                     },
                 );
-                let checked_body = Self::check(body, &letrec_env)?;
                 let checked_init = Self::check(init, &letrec_env)?;
-                let t = checked_body.t.clone();
                 if declared_type != &checked_init.t {
                     return Err(TypeError::TypeMismatch {
                         expected: declared_type.clone(),
                         found: checked_init.t,
                     });
                 }
+                let checked_body = Self::check(body, &letrec_env)?;
+                let t = checked_body.t.clone();
                 Ok(Self {
                     kind: ExprKind::LetRec {
                         name: name.clone(),
@@ -489,12 +489,15 @@ impl TypeCheckedExpr {
                 let typed_func = Self::check(func.as_ref(), env)?;
                 let argument = Self::check(arg, env)?;
                 let result_type = match &typed_func.t {
-                    Type::Fn(parameter_type, result_type)
-                        if parameter_type.as_ref() == &argument.t =>
-                    {
+                    Type::Fn(parameter_type, result_type) => {
+                        if parameter_type.as_ref() != &argument.t {
+                            return Err(TypeError::TypeMismatch {
+                                expected: parameter_type.as_ref().clone(),
+                                found: argument.t,
+                            });
+                        }
                         result_type.as_ref().clone()
                     }
-
                     actual_type => {
                         return Err(TypeError::NotAFunction {
                             found: actual_type.clone(),
@@ -611,7 +614,7 @@ impl TypeCheckedExpr {
                 body,
             } => {
                 let mut fv = body.free_variables();
-                fv.remove(param);
+                fv.remove(&param.bind);
                 fv
             }
             Apply(func, arg) => {

@@ -31,7 +31,6 @@ impl Builtin {
 }
 
 impl Builtin {
-    pub const BUILTINS: &[Builtin] = &[Builtin::Not, Builtin::IsZero];
     pub fn apply(&self, argument: Value) -> Result<Value, EvalError> {
         match (self, argument) {
             (Self::Not, Value::Boolean(b)) => Ok(Value::Boolean(!b)),

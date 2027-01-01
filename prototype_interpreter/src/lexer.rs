@@ -120,6 +120,8 @@ impl<'a> Scanner<'a> {
                 if self.peek().is_some_and(|c| -> bool { c == '>' }) {
                     self.scanner_advance();
                     self.tokens_add(Arrow);
+                } else {
+                    return Err(ParseError::LexerError);
                 }
             }
 
