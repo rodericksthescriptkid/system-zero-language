@@ -1,28 +1,56 @@
-use crate::typing::Type;
+use crate::{ast::BinaryOp, typing::Type};
 use std::fmt;
 
 // pub struct TypeError {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TypeError {
-    UnboundVariable { name: String },
+    UnboundVariable {
+        name: String,
+    },
 
-    AssignToImmutable { name: String },
+    AssignToImmutable {
+        name: String,
+    },
 
-    TypeMismatch { expected: Type, found: Type },
+    TypeMismatch {
+        expected: Type,
+        found: Type,
+    },
 
-    InvalidOperandTypes { left: Type, right: Type },
+    InvalidOperandTypes {
+        left: Type,
+        right: Type,
+    },
 
-    UnsupportedOperandType { expected: Type, found: Type },
+    UnsupportedOperandType {
+        expected: Type,
+        found: Type,
+    },
 
-    NotAFunction { found: Type },
+    UnsupportedBinaryOps {
+        op: BinaryOp,
+        left: Type,
+        right: Type,
+    },
 
-    BranchTypeMismatch { then_type: Type, else_type: Type },
+    NotAFunction {
+        found: Type,
+    },
+
+    BranchTypeMismatch {
+        then_type: Type,
+        else_type: Type,
+    },
 
     CannotInferElementType,
 
-    ExpectedList { found: Type },
+    ExpectedList {
+        found: Type,
+    },
 
-    ExpectedListOrPair { found: Type },
+    ExpectedListOrPair {
+        found: Type,
+    },
 
     InvalidRecursiveBinding,
 

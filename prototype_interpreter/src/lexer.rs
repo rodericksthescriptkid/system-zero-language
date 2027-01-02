@@ -11,6 +11,8 @@ pub enum TokenKind {
     LeftAngle,
     RightAngle,
     Plus,
+    Minus,
+    Asterisk,
     Semicolon,
     Colon,
     Comma,
@@ -99,6 +101,7 @@ impl<'a> Scanner<'a> {
             '<' => self.tokens_add(LeftAngle),
             '>' => self.tokens_add(RightAngle),
             '+' => self.tokens_add(Plus),
+            '*' => self.tokens_add(Asterisk),
             ';' => self.tokens_add(Semicolon),
             ':' => self.tokens_add(Colon),
             ',' => self.tokens_add(Comma),
@@ -116,12 +119,13 @@ impl<'a> Scanner<'a> {
             '\n' => self.line += 1,
 
             '-' => {
+                // TODO: HEY THERE! REMEMBER TO IMPLEMENT UNARY OPERATOR NEGATE!
                 // ->
                 if self.peek().is_some_and(|c| -> bool { c == '>' }) {
                     self.scanner_advance();
                     self.tokens_add(Arrow);
                 } else {
-                    return Err(ParseError::LexerError);
+                    return Ok(self.tokens_add(Minus));
                 }
             }
 

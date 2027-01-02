@@ -167,7 +167,7 @@ impl<'a> Parser<'a> {
         match kind {
             Equal => Some((2, 1)),
             EqualCmp => Some((3, 4)),
-            Plus => Some((5, 6)),
+            Plus | Minus => Some((5, 6)),
             _ => None,
         }
     }
@@ -206,6 +206,7 @@ impl<'a> Parser<'a> {
                 let rhs = self.parse_expr_bp(r_bp)?;
                 lhs = match op {
                     Plus => Expr::add(lhs, rhs),
+                    Minus => Expr::subtract(lhs, rhs),
                     EqualCmp => Expr::equals(lhs, rhs),
                     Equal => {
                         let ExprKind::Var(name) = lhs.kind else {

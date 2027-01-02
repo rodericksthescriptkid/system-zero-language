@@ -44,7 +44,7 @@ pub fn interpret_source(source: &str) -> Result<Value, InterpreterError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::Mutability;
+    use crate::ast::{BinaryOp, Mutability};
     use crate::error::{InterpreterError, ParseError};
     use crate::lexer::TokenKind;
 
@@ -140,17 +140,6 @@ mod tests {
     }
 
     #[test]
-    fn lexer_rejects_standalone_minus() {
-        assert!(matches!(
-            Scanner::new("1 - 2").scan_tokens(),
-            Err(ParseError::LexerError)
-        ));
-
-        let tokens = Scanner::new("->").scan_tokens().unwrap();
-        assert_eq!(tokens[0].kind, TokenKind::Arrow);
-    }
-
-    #[test]
     fn parser_rejects_let_rec_mut() {
         let result = interpret_source("let rec mut f: Fn<Int -> Int> = lambda(x: Int) { x }; f(1)");
         assert!(matches!(
@@ -187,15 +176,25 @@ mod tests {
     }
 
     #[test]
-    fn equals_type_mismatch_reports_left_as_expected() {
+    fn equals_type_error_reports_as_expected() {
         let err = Expr::equals(Expr::int(1), Expr::boolean(true))
             .run()
             .unwrap_err();
+        /*
         assert!(matches!(
             err,
             InterpreterError::Type(TypeError::TypeMismatch {
                 expected: Type::Int,
                 found: Type::Boolean,
+            })
+        ));
+        */
+        assert!(matches!(
+            err,
+            InterpreterError::Type(TypeError::UnsupportedBinaryOps {
+                op: BinaryOp::Equal,
+                left: Type::Int,
+                right: Type::Boolean
             })
         ));
     }

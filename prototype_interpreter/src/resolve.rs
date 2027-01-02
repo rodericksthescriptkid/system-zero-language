@@ -194,8 +194,13 @@ impl Resolver {
             Int(i) => Int(*i),
             Boolean(b) => Boolean(*b),
 
-            Add(a, b) => Add(self.resolve_boxed(a)?, self.resolve_boxed(b)?),
-            Equals(a, b) => Equals(self.resolve_boxed(a)?, self.resolve_boxed(b)?),
+            // Add(a, b) => Add(self.resolve_boxed(a)?, self.resolve_boxed(b)?),
+            // Equals(a, b) => Equals(self.resolve_boxed(a)?, self.resolve_boxed(b)?),
+            Binary { op, lhs, rhs } => Binary {
+                op: *op,
+                lhs: self.resolve_boxed(lhs)?,
+                rhs: self.resolve_boxed(rhs)?,
+            },
 
             Cond(pred, then, orelse) => Cond(
                 self.resolve_boxed(pred)?,

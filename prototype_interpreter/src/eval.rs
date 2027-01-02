@@ -1,11 +1,11 @@
 use crate::ExprKind::Boolean;
-use crate::ast::{ExprKind, TypeCheckedExpr};
+use crate::ast::{BinaryOp, ExprKind, TypeCheckedExpr};
 use crate::builtin::Builtin;
 use crate::error::{EvalError, InterpreterError};
 use crate::resolve::{BindingId, ResolvedName};
 use crate::store::Store;
 use crate::store::{self, Location};
-use crate::typing::Type;
+use crate::typing::{self, Type};
 use std::{collections::HashMap, ops::Index};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,15 +51,15 @@ impl Evaluator {
         // ...
         use crate::ast::ExprKind::*;
         match &expr.kind {
-            ExprKind::Unit => Ok(Value::Unit),
-            ExprKind::Seq(first, second) => {
+            Unit => Ok(Value::Unit),
+            Seq(first, second) => {
                 self.eval_env(first, env)?;
                 self.eval_env(second, env)
             }
-            ExprKind::Int(i) => Ok(Value::Int(*i)),
-            ExprKind::Boolean(b) => Ok(Value::Boolean(*b)),
+            Int(i) => Ok(Value::Int(*i)),
+            Boolean(b) => Ok(Value::Boolean(*b)),
 
-            ExprKind::List(elements) => {
+            List(elements) => {
                 let values = elements
                     .iter()
                     .map(|element| self.eval_env(element, env))
@@ -68,26 +68,42 @@ impl Evaluator {
                 Ok(Value::List(values))
             }
 
-            ExprKind::EmptyList(_) => Ok(Value::List(vec![])),
-            ExprKind::Pair(a, b) => {
+            EmptyList(_) => Ok(Value::List(vec![])),
+            Pair(a, b) => {
                 let values: (Value, Value) = (self.eval_env(a, env)?, self.eval_env(b, env)?);
 
                 Ok(Value::Pair(Box::new(values.0), Box::new(values.1)))
             }
 
-            ExprKind::Add(lhs, rhs) => {
+            Binary { op, lhs, rhs } => {
+                let lv = self.eval_env(lhs, env)?;
+                let rv = self.eval_env(rhs, env)?;
+
+                op.apply(lv, rv)
+
+                /*
                 let lv = self.eval_env(lhs, env)?;
                 let rv = self.eval_env(rhs, env)?;
                 match (lv, rv) {
                     // (Value::Int(li), Value::Int(ri)) => Ok(Value::Int(li + ri)),
                     (Value::Unit, _) | (_, Value::Unit) => Err(EvalError::InvalidOperandTypes),
-                    (Value::Int(li), Value::Int(ri)) => {
-                        if let Some(sum) = li.checked_add(ri) {
-                            Ok(Value::Int(sum))
-                        } else {
-                            Err(EvalError::Overflow)
+                    (Value::Int(li), Value::Int(ri)) => match kind {
+                        Add(_, _) => {
+                            if let Some(sum) = li.checked_add(ri) {
+                                Ok(Value::Int(sum))
+                            } else {
+                                Err(EvalError::Overflow)
+                            }
                         }
-                    }
+                        Subtract(_, _) => {
+                            if let Some(sum) = li.checked_sub(ri) {
+                                Ok(Value::Int(sum))
+                            } else {
+                                Err(EvalError::Overflow)
+                            }
+                        }
+                        _ => unreachable!(),
+                    },
                     (Value::Boolean(lb), Value::Boolean(rb)) => Ok(Value::Boolean(lb || rb)),
                     (Value::Boolean(_), Value::Int(_)) | (Value::Int(_), Value::Boolean(_)) => {
                         Err(EvalError::InvalidOperandTypes)
@@ -107,8 +123,10 @@ impl Evaluator {
 
                     (Value::Builtin(_), _) | (_, Value::Builtin(_)) => todo!(),
                 }
+                */
             }
-            ExprKind::Equals(lhs, rhs) => {
+            /*
+            Equals(lhs, rhs) => {
                 let lv = self.eval_env(lhs, env)?;
                 let rv = self.eval_env(rhs, env)?;
                 match (lv, rv) {
@@ -121,7 +139,8 @@ impl Evaluator {
                     _ => Err(EvalError::InvalidOperandTypes),
                 }
             }
-            ExprKind::Cond(pred, then, orelse) => {
+            */
+            Cond(pred, then, orelse) => {
                 //predicate在eval前应已完成类型检查,
                 //then与orelse同理
                 match self.eval_env(pred, env)? {
@@ -130,7 +149,7 @@ impl Evaluator {
                     _ => Err(EvalError::InvalidCondition),
                 }
             }
-            ExprKind::While { pred, body } => loop {
+            While { pred, body } => loop {
                 match self.eval_env(pred, env)? {
                     Value::Boolean(true) => {
                         self.eval_env(body, env)?;
@@ -145,7 +164,7 @@ impl Evaluator {
                     }
                 }
             },
-            ExprKind::First(e) => {
+            First(e) => {
                 //We'll make it lazy some time later
                 match self.eval_env(e, env)? {
                     Value::List(values) => values.into_iter().next().ok_or(EvalError::IndexError),
@@ -153,7 +172,7 @@ impl Evaluator {
                     _ => Err(EvalError::InvalidOperandTypes),
                 }
             }
-            ExprKind::Last(e) => {
+            Last(e) => {
                 //We'll make it lazy some time later
                 match self.eval_env(e, env)? {
                     Value::List(values) => {
@@ -163,7 +182,7 @@ impl Evaluator {
                     _ => Err(EvalError::InvalidOperandTypes),
                 }
             }
-            ExprKind::Length(l) => match self.eval_env(l, env)? {
+            Length(l) => match self.eval_env(l, env)? {
                 Value::List(v) => v
                     .len()
                     .try_into()
@@ -172,7 +191,7 @@ impl Evaluator {
                 Value::Pair(_, _) => Ok(Value::Int(2)),
                 _ => Err(EvalError::InvalidOperandTypes),
             },
-            ExprKind::Cons(head, tail) => {
+            Cons(head, tail) => {
                 let head_eval = self.eval_env(head, env)?;
                 let tail_eval = self.eval_env(tail, env)?;
                 match tail_eval {
@@ -184,7 +203,7 @@ impl Evaluator {
                 }
             }
 
-            ExprKind::Tail(list) => {
+            Tail(list) => {
                 let list_eval = self.eval_env(list, env)?;
                 match list_eval {
                     Value::List(mut values) => {
@@ -198,7 +217,7 @@ impl Evaluator {
                     _ => Err(EvalError::InvalidOperandTypes),
                 }
             }
-            ExprKind::IsEmpty(list) => {
+            IsEmpty(list) => {
                 let list_eval = self.eval_env(list, env)?;
                 match list_eval {
                     Value::List(values) => Ok(Value::Boolean(values.is_empty())),
@@ -206,13 +225,13 @@ impl Evaluator {
                 }
             }
 
-            ExprKind::TypeOf(e) => Ok(Value::Type(e.t.clone())),
-            ExprKind::TypeLiteral(t) => Ok(Value::Type(t.clone())),
-            ExprKind::Var(ResolvedName { name: _, bind: id }) => {
+            TypeOf(e) => Ok(Value::Type(e.t.clone())),
+            TypeLiteral(t) => Ok(Value::Type(t.clone())),
+            Var(ResolvedName { name: _, bind: id }) => {
                 let location: Location = env.get(id).copied().ok_or(EvalError::InvalidLocation)?;
                 Ok(self.store.read(location).clone())
             }
-            ExprKind::Let {
+            Let {
                 name,
                 mutability,
                 init,
@@ -224,7 +243,7 @@ impl Evaluator {
                 extended_env.insert(name.bind, location);
                 self.eval_env(body, &extended_env)
             }
-            ExprKind::LetRec {
+            LetRec {
                 name,
                 mutability: _,
                 declared_type: _,
@@ -243,7 +262,7 @@ impl Evaluator {
                     Err(EvalError::NotAFunction)
                 }
             }
-            ExprKind::Assign { target, value } => {
+            Assign { target, value } => {
                 let evaled_value = self.eval_env(value, env)?;
                 let location = env
                     .get(&target.bind)
@@ -253,7 +272,7 @@ impl Evaluator {
                 Ok(Value::Unit)
             }
 
-            ExprKind::Lambda {
+            Lambda {
                 param,
                 param_type: _,
                 body,
@@ -271,7 +290,7 @@ impl Evaluator {
                     env: captured_env,
                 })))
             }
-            ExprKind::Apply(func, arg) => {
+            Apply(func, arg) => {
                 let function = self.eval_env(func, env)?;
                 let argument = self.eval_env(arg, env)?;
 
@@ -286,6 +305,58 @@ impl Evaluator {
                     _ => Err(EvalError::NotAFunction),
                 }
             }
+        }
+    }
+}
+
+impl BinaryOp {
+    pub fn apply(self, lhs: Value, rhs: Value) -> Result<Value, EvalError> {
+        use BinaryOp::*;
+        use Value::{Boolean, Int, Unit};
+        use typing::Type::Fn;
+        match (self, lhs, rhs) {
+            (Add, Unit, Unit) => Ok(Unit),
+            (Subtract, Unit, Unit) => Ok(Unit),
+            (Equal, Unit, Unit) => Ok(Boolean(true)),
+
+            (Equal, Value::Type(t), Value::Type(u)) => Ok(Boolean(match (t, u) {
+                // We're gonna solve some questions in recursive types, this will lay foundation for
+                // generics and reflection
+                // Probably a recursive equal function
+                (Fn(param_a, res_a), Fn(param_b, res_b)) => {
+                    (param_a == param_b) && (res_a == res_b)
+                }
+                (typing::Type::List(a), typing::Type::List(b)) => a == b,
+                (typing::Type::Pair(a1, a2), typing::Type::Pair(b1, b2)) => {
+                    (a1 == b1) && (a2 == b2)
+                }
+                (
+                    a @ (typing::Type::Int
+                    | typing::Type::Boolean
+                    | typing::Type::Unit
+                    | typing::Type::MetaType),
+                    b @ (typing::Type::Int
+                    | typing::Type::Boolean
+                    | typing::Type::Unit
+                    | typing::Type::MetaType),
+                ) => a == b,
+                _ => false,
+            })),
+
+            (Add, Int(a), Int(b)) => a
+                .checked_add(b)
+                .map(|i| Value::Int(i))
+                .ok_or(EvalError::Overflow),
+            (Subtract, Int(a), Int(b)) => a
+                .checked_sub(b)
+                .map(|i| Value::Int(i))
+                .ok_or(EvalError::Overflow),
+            (Equal, Int(a), Int(b)) => Ok(Value::Boolean(a == b)),
+
+            (Add, Boolean(a), Boolean(b)) => Ok(Boolean(a || b)),
+            (Equal, Boolean(a), Boolean(b)) => Ok(Value::Boolean(a == b)),
+
+            _ => Err(EvalError::InvalidOperandTypes),
         }
     }
 }

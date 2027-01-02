@@ -31,8 +31,16 @@ pub enum ExprKind<E, N = String> {
     EmptyList(Type),
     Pair(Box<E>, Box<E>),
 
+    Binary {
+        op: BinaryOp,
+        lhs: Box<E>,
+        rhs: Box<E>,
+    },
+    /*
     Add(Box<E>, Box<E>),
+    Subtract(Box<E>, Box<E>),
     Equals(Box<E>, Box<E>),
+    */
     Cond(Box<E>, Box<E>, Box<E>),
     While {
         pred: Box<E>,
@@ -79,6 +87,31 @@ pub enum ExprKind<E, N = String> {
         initial: Box<E>,
         list: Box<E>,
     }, */
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum BinaryOp {
+    // Arithmetic
+    Add,
+    Subtract,
+    /*
+    Multiply,
+    Divide,
+    Modulo,
+    Exponent,
+    */
+    // Logic
+    // Or: Add
+    // And,
+    // Comparison
+    Equal,
+    /*
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    */
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -130,13 +163,35 @@ impl Expr {
 
     pub fn add(lhs: Self, rhs: Self) -> Self {
         Self {
-            kind: ExprKind::Add(Box::new(lhs), Box::new(rhs)),
+            kind: ExprKind::Binary {
+                op: BinaryOp::Add,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            },
         }
+    }
+
+    pub fn subtract(lhs: Self, rhs: Self) -> Self {
+        Self::binary_ops(BinaryOp::Subtract, lhs, rhs)
     }
 
     pub fn equals(lhs: Self, rhs: Self) -> Self {
         Self {
-            kind: ExprKind::Equals(Box::new(lhs), Box::new(rhs)),
+            kind: ExprKind::Binary {
+                op: BinaryOp::Equal,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            },
+        }
+    }
+
+    pub fn binary_ops(op: BinaryOp, lhs: Self, rhs: Self) -> Self {
+        Self {
+            kind: ExprKind::Binary {
+                op,
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            },
         }
     }
 

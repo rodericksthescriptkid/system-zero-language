@@ -1,4 +1,8 @@
-use crate::ast::{Expr, ExprKind, Mutability, Mutability::*, ResolvedBindingExpr, TypeCheckedExpr};
+use crate::ast::{
+    BinaryOp, Expr, ExprKind,
+    Mutability::{self, *},
+    ResolvedBindingExpr, TypeCheckedExpr,
+};
 use crate::builtin::{BUILTINS, Builtin};
 use crate::error::TypeError;
 use crate::resolve::{BindingId, ResolvedName};
@@ -139,6 +143,20 @@ impl TypeCheckedExpr {
                 })
             }
 
+            ExprKind::Binary { op, lhs, rhs } => {
+                let left = Self::check(lhs.as_ref(), env)?;
+                let right = Self::check(rhs.as_ref(), env)?;
+                Ok(Self {
+                    kind: ExprKind::Binary {
+                        op: *op,
+                        lhs: Box::new(left.clone()),
+                        rhs: Box::new(right.clone()),
+                    },
+                    t: op.result_type(&left.t, &right.t)?,
+                })
+            }
+
+            /*
             ExprKind::Add(lhs, rhs) => {
                 let left = Self::check(lhs.as_ref(), env)?;
                 let right = Self::check(rhs.as_ref(), env)?;
@@ -183,7 +201,7 @@ impl TypeCheckedExpr {
                     }),
                 }
             }
-
+            */
             ExprKind::Cond(pred, then, orelse) => {
                 let predchild = Self::check(pred.as_ref(), env)?;
                 if &predchild.t != &Type::Boolean {
@@ -551,7 +569,7 @@ impl TypeCheckedExpr {
                 first_fv.extend(second.free_variables());
                 first_fv
             }
-            Add(lhs, rhs) | Equals(lhs, rhs) | Pair(lhs, rhs) => {
+            Binary { op: _, lhs, rhs } | Pair(lhs, rhs) => {
                 let mut lhs_fv = lhs.free_variables();
                 lhs_fv.extend(rhs.free_variables());
                 lhs_fv
@@ -627,6 +645,35 @@ impl TypeCheckedExpr {
                 fv.insert(target.clone());
                 fv
             }
+        }
+    }
+}
+
+impl BinaryOp {
+    pub fn result_type(self, lhs: &Type, rhs: &Type) -> Result<Type, TypeError> {
+        use BinaryOp::*;
+        use Type::*;
+        match (self, lhs, rhs) {
+            (Add | Subtract, Unit, Unit) => Ok(Unit),
+            (Add | Subtract, Int, Int) => Ok(Int),
+            (Add, Boolean, Boolean) => Ok(Boolean),
+
+            (Subtract, Boolean, Boolean) => Err(TypeError::UnsupportedBinaryOps {
+                op: Subtract,
+                left: lhs.clone(),
+                right: rhs.clone(),
+            }),
+
+            (Equal, Unit, Unit)
+            | (Equal, MetaType, MetaType)
+            | (Equal, Int, Int)
+            | (Equal, Boolean, Boolean) => Ok(Boolean),
+
+            _ => Err(TypeError::UnsupportedBinaryOps {
+                op: self,
+                left: lhs.clone(),
+                right: rhs.clone(),
+            }),
         }
     }
 }

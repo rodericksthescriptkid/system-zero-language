@@ -43,7 +43,7 @@ impl Expr {
                 ExprKind::EmptyList(_) => todo!(),
                 ExprKind::Pair(_, _) => todo!(),
                 //               ExprKind::Pair(_, _) => todo!(),
-                ExprKind::Add(lhs, rhs) => {
+                ExprKind::Binary { op, lhs, rhs } => {
                     let lv = analyzer(lhs, diagnostics);
                     let rv = analyzer(rhs, diagnostics);
                     match (lv?, rv?) {
@@ -159,7 +159,7 @@ impl TypeCheckedExpr {
             TypeOf(e) => {
                 e.collect_captures(res);
             }
-            Add(lhs, rhs) | Equals(lhs, rhs) | Pair(lhs, rhs) => {
+            Binary { op: _, lhs, rhs } | Pair(lhs, rhs) => {
                 lhs.collect_captures(res);
                 rhs.collect_captures(res);
             }
