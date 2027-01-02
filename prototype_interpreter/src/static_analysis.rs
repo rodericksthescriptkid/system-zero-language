@@ -19,8 +19,10 @@ pub enum AbstractValue {
     Invalid,
 }
 
-pub struct CaptureInfo {
-    pub captures: HashSet<BindingId>,
+#[derive(Debug, Clone)]
+pub struct CaptureInfo<'a> {
+    pub lambda: &'a TypeCheckedExpr,
+    pub captures: HashSet<ResolvedName>,
 }
 
 #[warn(incomplete_features)]
@@ -102,9 +104,90 @@ impl Expr {
 }
 
 impl TypeCheckedExpr {
-    pub fn analyze_captures(&self) -> Vec<ResolvedName> {
+    fn collect_captures<'a>(&'a self, res: &mut Vec<CaptureInfo<'a>>) {
+        use crate::ast::ExprKind::*;
         match &self.kind {
-            _ => todo!(),
+            Lambda {
+                param: _,
+                param_type: _,
+                body,
+            } => {
+                res.push(CaptureInfo {
+                    lambda: self,
+                    captures: self.free_variables(),
+                });
+                body.collect_captures(res);
+            }
+            Let {
+                name: _,
+                mutability: _,
+                init,
+                body,
+            }
+            | LetRec {
+                name: _,
+                mutability: _,
+                declared_type: _,
+                init,
+                body,
+            } => {
+                init.collect_captures(res);
+                body.collect_captures(res);
+            }
+            Apply(func, arg) => {
+                func.collect_captures(res);
+                arg.collect_captures(res);
+            }
+            Assign { target: _, value } => {
+                value.collect_captures(res);
+            }
+
+            Unit => (),
+            Int(_) | Boolean(_) | TypeLiteral(_) | EmptyList(_) => (),
+            Var(_) => (),
+            List(v) => {
+                for e in v {
+                    e.collect_captures(res);
+                }
+            }
+
+            Seq(first, second) => {
+                first.collect_captures(res);
+                second.collect_captures(res);
+            }
+
+            TypeOf(e) => {
+                e.collect_captures(res);
+            }
+            Add(lhs, rhs) | Equals(lhs, rhs) | Pair(lhs, rhs) => {
+                lhs.collect_captures(res);
+                rhs.collect_captures(res);
+            }
+            First(l) | Last(l) | Tail(l) | Length(l) | IsEmpty(l) => {
+                l.collect_captures(res);
+            }
+            Cons(head, tail) => {
+                head.collect_captures(res);
+                tail.collect_captures(res);
+            }
+
+            Cond(pred, then, orelse) => {
+                for e in [pred, then, orelse] {
+                    e.collect_captures(res);
+                }
+            }
+            While { pred, body } => {
+                pred.collect_captures(res);
+                body.collect_captures(res);
+            }
         }
+    }
+
+    pub fn analyze_captures(&self) -> Vec<CaptureInfo<'_>> {
+        let mut res = Vec::<CaptureInfo<'_>>::new();
+
+        self.collect_captures(&mut res);
+
+        res
     }
 }

@@ -22,7 +22,7 @@ mod builtin;
 
 mod static_analysis;
 
-pub use ast::{Expr, ExprKind, TypeCheckedExpr};
+pub use ast::{Expr, ExprKind, Mutability, TypeCheckedExpr};
 pub use builtin::Builtin;
 pub use error::{EvalError, TypeError};
 pub use eval::Value;

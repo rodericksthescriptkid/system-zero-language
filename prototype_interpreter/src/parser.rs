@@ -1,6 +1,9 @@
+use std::u8::{self, MAX};
+
 use crate::ast::Mutability::*;
 use crate::ast::{Expr, ExprKind};
-use crate::error::ParseError::{self};
+use crate::error::ParseError::{self, UnexpectedToken};
+use crate::lexer::TokenKind::RightParen;
 use crate::lexer::{Token, TokenKind};
 use crate::typing::Type;
 
@@ -102,7 +105,112 @@ impl<'a> Parser<'a> {
         }
     }
 
+    pub fn parse_prefix(&mut self) -> Result<Expr, ParseError> {
+        use TokenKind::*;
+        match self.peek().map(|t| &t.kind) {
+            Some(Lambda) => self.parse_lambda(),
+            Some(If) => self.parse_if(),
+            Some(While) => self.parse_while(),
+            Some(LeftBrace) => self.parse_block(),
+
+            Some(LeftParen) => {
+                self.advance();
+                let expr = self.parse_expr()?;
+                self.consume(RightParen)?;
+                Ok(expr)
+            }
+
+            Some(Number(_)) | Some(True) | Some(False) | Some(Identifier(_)) => {
+                let token = self.advance().ok_or(ParseError::UnexpectedEof)?;
+                match &token.kind {
+                    Number(n) => Ok(Expr::int(*n)),
+                    True => Ok(Expr::boolean(true)),
+                    False => Ok(Expr::boolean(false)),
+                    Identifier(s) => Ok(Expr::var(s)),
+                    _ => Err(ParseError::UnexpectedEof),
+                }
+            }
+            Some(Eof) | None => Err(ParseError::UnexpectedEof),
+            _ => Err(ParseError::UnexpectedToken),
+        }
+    }
+
+    fn postfix_binding_power(kind: &TokenKind) -> Option<u8> {
+        use TokenKind::*;
+        match kind {
+            LeftParen => Some(11),
+            _ => None,
+        }
+    }
+
+    fn infix_binding_power(kind: &TokenKind) -> Option<(u8, u8)> {
+        use TokenKind::*;
+        match kind {
+            Equal => Some((2, 1)),
+            EqualCmp => Some((3, 4)),
+            Plus => Some((5, 6)),
+            _ => None,
+        }
+    }
+
+    pub fn parse_expr(&mut self) -> Result<Expr, ParseError> {
+        self.parse_expr_bp(0)
+    }
+
+    fn parse_expr_bp(&mut self, min_bp: u8) -> Result<Expr, ParseError> {
+        use TokenKind::*;
+        let mut lhs = self.parse_prefix()?;
+        loop {
+            let Some(kind) = self.peek().map(|t| &t.kind) else {
+                break;
+            };
+
+            // postfix operators ( f(x) , struct.member(todo) )
+            if let Some(l_bp) = Self::postfix_binding_power(kind) {
+                if l_bp < min_bp {
+                    break;
+                }
+                // (
+                self.advance();
+                let inner = self.parse_expr()?;
+                // )
+                self.consume(RightParen)?;
+                lhs = Expr::apply(lhs, inner);
+                continue;
+            }
+
+            if let Some((l_bp, r_bp)) = Self::infix_binding_power(kind) {
+                if l_bp < min_bp {
+                    break;
+                }
+                let op = self
+                    .advance()
+                    .ok_or(ParseError::UnexpectedEof)?
+                    .kind
+                    .clone();
+                let rhs = self.parse_expr_bp(r_bp)?;
+                lhs = match op {
+                    Plus => Expr::add(lhs, rhs),
+                    EqualCmp => Expr::equals(lhs, rhs),
+                    Equal => {
+                        let ExprKind::Var(name) = lhs.kind else {
+                            Err(UnexpectedToken)?
+                        };
+                        Expr::assign(&name, rhs)
+                    }
+                    _ => Err(ParseError::UnexpectedToken)?,
+                };
+                continue;
+            }
+            break;
+        }
+
+        Ok(lhs)
+    }
+
     pub fn parse_primary(&mut self) -> Result<Expr, ParseError> {
+        self.parse_expr_bp(255)
+        /*
         if self.check(TokenKind::LeftBrace) {
             return self.parse_block();
         }
@@ -121,6 +229,7 @@ impl<'a> Parser<'a> {
 
             _ => Err(ParseError::UnexpectedToken),
         }
+        */
     }
 
     pub fn parse_let(&mut self) -> Result<Expr, ParseError> {
@@ -194,21 +303,27 @@ impl<'a> Parser<'a> {
     } */
 
     pub fn parse_addition(&mut self) -> Result<Expr, ParseError> {
+        self.parse_expr_bp(5)
+        /*
         let mut left = self.parse_call()?;
         while self.match_token(TokenKind::Plus) {
             let right = self.parse_call()?;
             left = Expr::add(left, right);
         }
         Ok(left)
+        */
     }
 
     pub fn parse_equal(&mut self) -> Result<Expr, ParseError> {
+        /*
         let mut left = self.parse_addition()?;
         while self.match_token(TokenKind::EqualCmp) {
             let right = self.parse_addition()?;
             left = Expr::equals(left, right);
         }
         Ok(left)
+        */
+        self.parse_expr_bp(3)
     }
 
     pub fn parse_if(&mut self) -> Result<Expr, ParseError> {
@@ -260,24 +375,26 @@ impl<'a> Parser<'a> {
     }
 
     pub fn parse_assignment(&mut self) -> Result<Expr, ParseError> {
-        use self::TokenKind::*;
-        // x + y -> parse_addition
-        // x = 1 -> continue
-        // x + 1 = 1 -> continue
-        // y = x = 1 -> continue
-        let lhs = self.parse_equal()?;
-        if !self.match_token(TokenKind::Equal) {
-            return Ok(lhs);
-        }
+        self.parse_expr_bp(2)
+        /*
+                // x + y -> parse_addition
+                // x = 1 -> continue
+                // x + 1 = 1 -> continue
+                // y = x = 1 -> continue
+        4  let lhs = self.parse_equal()?;
+                if !self.match_token(TokenKind::Equal) {
+                    return Ok(lhs);
+                }
 
-        // x + 1 = 1 -> lhs.kind != Var, Err
-        // y = x = 1 -> lhs = (y) , value = parse_expr->parse_assignment(x = 1) -> TypeError
-        let ExprKind::Var(name) = lhs.kind else {
-            return Err(ParseError::UnexpectedToken);
-        };
-        let value = self.parse_expr()?;
+                // x + 1 = 1 -> lhs.kind != Var, Err
+                // y = x = 1 -> lhs = (y) , value = parse_expr->parse_assignment(x = 1) -> TypeError
+                let ExprKind::Var(name) = lhs.kind else {
+                    return Err(ParseError::UnexpectedToken);
+                };
+                let value = self.parse_expr()?;
 
-        Ok(Expr::assign(&name.to_string(), value))
+                Ok(Expr::assign(&name.to_string(), value))
+                */
     }
 
     pub fn parse_type(&mut self) -> Result<Type, ParseError> {
@@ -320,6 +437,8 @@ impl<'a> Parser<'a> {
     }
 
     pub fn parse_call(&mut self) -> Result<Expr, ParseError> {
+        self.parse_expr_bp(11)
+        /*
         use self::TokenKind::*;
 
         let mut function = self.parse_primary()?;
@@ -331,6 +450,7 @@ impl<'a> Parser<'a> {
             function = Expr::apply(function, argument);
         }
         Ok(function)
+        */
     }
 
     pub fn parse_sequence(&mut self) -> Result<Expr, ParseError> {
@@ -369,27 +489,5 @@ impl<'a> Parser<'a> {
         self.consume(RightBrace)?;
 
         Ok(sequence)
-    }
-
-    #[warn(clippy::todo)]
-    pub fn parse_expr(&mut self) -> Result<Expr, ParseError> {
-        use TokenKind::*;
-        match self.peek().map(|t| &t.kind) {
-            // Some(TokenKind::Let) => self.parse_let(), -> parse_sequence
-            Some(TokenKind::Lambda) => self.parse_lambda(),
-            Some(TokenKind::If) => self.parse_if(),
-            Some(TokenKind::While) => self.parse_while(),
-            /* Some(TokenKind::Identifier(x)) => match &self
-                .tokens
-                .get(self.current + 1)
-                .ok_or(ParseError::UnexpectedEof)?
-                .kind
-            {
-                TokenKind::Plus => Ok(self.parse_addition()?),
-                TokenKind::Equal => Ok(self.parse_assignment()?),
-                _ => todo!(),
-            }, */
-            _ => Ok(self.parse_assignment()?),
-        }
     }
 }
